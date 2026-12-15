@@ -1,29 +1,19 @@
 import { localDate, isOverdue } from '../utils/deadlines'
-
+import { employeeCapacity } from '../utils/teamRules'
+import { sortUrgent, countByStatus } from '../utils/serviceDesk'
 export function useTicketStatistics() {
-  const store = useTicketStore()
-  const ready = ref(false)
-  const today = ref('')
-  let timer: ReturnType<typeof setInterval> | undefined
-
-  onMounted(() => {
-    today.value = localDate()
-    ready.value = true
-    timer = setInterval(() => { today.value = localDate() }, 60_000)
-  })
-  onUnmounted(() => { if (timer !== undefined) clearInterval(timer) })
-
-  const overdue = computed(() => store.items.filter(item => isOverdue(item, today.value)).length)
-  const openTickets = computed(() => store.items.filter(item => item.status !== 'resolved'))
-  const openCount = computed(() => openTickets.value.length)
-  const urgentTickets = computed(() => [...openTickets.value]
-    .sort((a, b) => (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31')).slice(0, 5))
-  const items = computed(() => [
-    { title: 'Всего заявок', tone: 'total', count: store.total },
-    { title: 'Новые', tone: 'new', count: store.newCount },
-    { title: 'В работе', tone: 'progress', count: store.inProgressCount },
-    { title: 'Решённые', tone: 'resolved', count: store.resolvedCount },
-    { title: 'Просроченные', tone: 'overdue', count: overdue.value },
-  ])
-  return { ready, today, overdue, openCount, urgentTickets, items }
+  const store=useTicketStore(); const employees=useEmployeeStore(); const categories=useCategoryStore()
+  const ready=ref(false); const today=ref(''); let timer:ReturnType<typeof setInterval>|undefined
+  onMounted(()=>{today.value=localDate();ready.value=true;timer=setInterval(()=>{today.value=localDate()},60_000)})
+  onUnmounted(()=>{if(timer!==undefined)clearInterval(timer)})
+  const openTickets=computed(()=>store.items.filter(t=>t.status!=='resolved'))
+  const overdue=computed(()=>store.items.filter(t=>isOverdue(t,today.value)).length)
+  const openCount=computed(()=>openTickets.value.length)
+  const urgentTickets=computed(()=>sortUrgent(openTickets.value).slice(0,6))
+  const statusCounts=computed(()=>countByStatus(store.items))
+  const load=computed(()=>employees.items.map(e=>({id:e.id,name:e.name,available:e.available,capacity:employeeCapacity(e),count:openTickets.value.filter(t=>t.employeeId===e.id).length})).sort((a,b)=>b.count-a.count))
+  const unassigned=computed(()=>openTickets.value.filter(t=>!employees.items.some(e=>e.id===t.employeeId)).length)
+  const categoryCounts=computed(()=>[...categories.items.map(c=>({name:c.name,count:store.items.filter(t=>t.categoryId===c.id).length})),{name:'Без категории',count:store.items.filter(t=>!categories.items.some(c=>c.id===t.categoryId)).length}].sort((a,b)=>b.count-a.count))
+  const items=computed(()=>[{title:'Всего заявок',tone:'total',count:store.total},{title:'Новые',tone:'new',count:store.newCount},{title:'В работе',tone:'progress',count:store.inProgressCount},{title:'Решённые',tone:'resolved',count:store.resolvedCount},{title:'Просроченные',tone:'overdue',count:overdue.value}])
+  return {ready,today,overdue,openCount,openTickets,urgentTickets,statusCounts,load,unassigned,categoryCounts,items}
 }

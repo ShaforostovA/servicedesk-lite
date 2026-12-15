@@ -36,6 +36,7 @@ onUnmounted(() => console.log(`[TicketCard] Unmounted: ${props.id}`))
         <UInput v-model="deadline" type="date" aria-label="Срок исполнения" class="w-full" />
         <UButton type="submit" color="info" variant="outline" :disabled="!draft.trim() || (draft.trim() === title && (deadline || '') === dueDate)">Сохранить</UButton>
       </form>
+      <slot />
       <div class="sd-actions">
         <UButton color="info" variant="outline" @click="advance">{{ status === 'new' ? 'Взять в работу' : status === 'in-progress' ? 'Решить' : 'Переоткрыть' }}</UButton>
         <UButton color="error" variant="ghost" @click="emit('remove', id)">Удалить</UButton>

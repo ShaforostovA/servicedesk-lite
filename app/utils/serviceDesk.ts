@@ -13,8 +13,8 @@ export const ok = (): Result => ({ok:true})
 export const fail = (error:string): Result => ({ok:false,error})
 export function validateFields(fields: Partial<TicketFields>, directory: Directory, previous?: Ticket): Result {
   if ((fields.title !== undefined && (!fields.title.trim() || fields.title.length > 150)) || (!previous && !fields.title)) return fail('Укажите тему обращения (до 150 символов).')
-  if ((!previous && !fields.requester?.trim()) || (fields.requester !== undefined && fields.requester.length > 120)) return fail('Укажите заявителя (до 120 символов).')
-  if ((!previous && !fields.description?.trim()) || (fields.description !== undefined && fields.description.length > 4000)) return fail('Укажите описание проблемы (до 4000 символов).')
+  if ((!previous && !fields.requester?.trim()) || (fields.requester !== undefined && (fields.requester.length > 120 || (!fields.requester.trim() && !!previous?.requester?.trim())))) return fail('Укажите заявителя (до 120 символов).')
+  if ((!previous && !fields.description?.trim()) || (fields.description !== undefined && (fields.description.length > 4000 || (!fields.description.trim() && !!previous?.description?.trim())))) return fail('Укажите описание проблемы (до 4000 символов).')
   if (fields.dueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(fields.dueDate) || Number.isNaN(Date.parse(fields.dueDate)) || new Date(fields.dueDate).toISOString().slice(0,10) !== fields.dueDate)) return fail('Некорректный срок исполнения.')
   if (fields.priority !== undefined && !Object.hasOwn(priorities,fields.priority)) return fail('Некорректный приоритет.')
   if (fields.employeeId && fields.employeeId !== previous?.employeeId && !directory.employees.some(e => e.id === fields.employeeId && e.available)) return fail('Выберите доступного исполнителя.')
@@ -28,8 +28,8 @@ export function validateTransition(ticket: Ticket, next: TicketStatus, directory
   if (ticket.status === next) return ok()
   if (!((ticket.status === 'new' && next === 'in-progress') || (ticket.status === 'in-progress' && (next === 'resolved' || next === 'new')) || (ticket.status === 'resolved' && next === 'new'))) return fail('Недопустимый переход между статусами.')
   if (next === 'in-progress' || next === 'resolved') {
-    if (!directory.employees.some(e => e.id === ticket.employeeId)) return fail('Сначала назначьте исполнителя.')
-    if (!directory.categories.some(c => c.id === ticket.categoryId)) return fail('Сначала укажите категорию.')
+    if (!directory.employees.some(e => e.id === ticket.employeeId && (next !== 'in-progress' || e.available))) return fail('Сначала назначьте доступного исполнителя.')
+    if (!directory.categories.some(c => c.id === ticket.categoryId && (next !== 'in-progress' || c.enabled))) return fail('Сначала укажите активную категорию.')
   }
   if (next === 'resolved' && (!resolution.trim() || resolution.length > 4000)) return fail('Укажите выполненное решение (до 4000 символов).')
   return ok()
@@ -37,8 +37,8 @@ export function validateTransition(ticket: Ticket, next: TicketStatus, directory
 export function changeStatus(ticket: Ticket, next: TicketStatus, directory: Directory, resolution = '', now = new Date().toISOString()): Result {
   const result = validateTransition(ticket,next,directory,resolution)
   if (!result.ok || ticket.status === next) return result
-  addEvent(ticket, `Статус: ${statusLabels[ticket.status]} → ${statusLabels[next]}`)
-  if (next === 'resolved') { ticket.resolution = resolution.trim(); ticket.resolvedAt = now; addEvent(ticket, `Решение: ${ticket.resolution}`) }
+  addEvent(ticket, `Статус: ${statusLabels[ticket.status]} → ${statusLabels[next]}`, now)
+  if (next === 'resolved') { ticket.resolution = resolution.trim(); ticket.resolvedAt = now; addEvent(ticket, `Решение: ${ticket.resolution}`, now) }
   else if (ticket.status === 'resolved') { ticket.resolution = ''; ticket.resolvedAt = undefined }
   ticket.status = next; ticket.updatedAt = now
   return ok()

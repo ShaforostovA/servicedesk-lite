@@ -1,94 +1,40 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from '@nuxt/ui'
-
-const { $auth } = useNuxtApp()
-const user = $auth.user
-function signOut() {
-  $auth.logout()
-  return navigateTo('/login', { replace: true })
-}
-
-const links: NavigationMenuItem[] = [
-  { to: '/', label: 'Обзор', exact: true },
-  { to: '/tickets', label: 'Заявки' },
-  { to: '/employees', label: 'Сотрудники' },
-  { to: '/categories', label: 'Категории' },
-  { to: '/demo', label: 'Демонстрация Vue' },
-]
-
-const ticketStore = useTicketStore()
-const employeeStore = useEmployeeStore()
-const categoryStore = useCategoryStore()
-const stops: Array<() => void> = []
-onMounted(() => {
-  // Подписки живут вместе с layout и фиксируют изменения на всех страницах.
-  stops.push(ticketStore.$subscribe((mutation, state) => console.log('[Pinia/tickets]', mutation.type, JSON.stringify(state))))
-  stops.push(employeeStore.$subscribe((mutation, state) => console.log('[Pinia/employees]', mutation.type, JSON.stringify(state))))
-  stops.push(categoryStore.$subscribe((mutation, state) => console.log('[Pinia/categories]', mutation.type, JSON.stringify(state))))
-})
-onUnmounted(() => { stops.forEach(stop => stop()) })
+const { $auth } = useNuxtApp(); const user=$auth.user
+const colorMode=useColorMode(); const route=useRoute(); const mobileOpen=ref(false)
+const links:NavigationMenuItem[]=[{to:'/',label:'Обзор',icon:'i-lucide-layout-dashboard',exact:true},{to:'/tickets',label:'Заявки',icon:'i-lucide-ticket'},{to:'/kanban',label:'Kanban',icon:'i-lucide-columns-3'},{to:'/employees',label:'Сотрудники',icon:'i-lucide-users'},{to:'/categories',label:'Категории',icon:'i-lucide-layers'},{to:'/analytics',label:'Аналитика',icon:'i-lucide-chart-no-axes-combined'}]
+const settings:NavigationMenuItem[]=[{to:'/settings',label:'Настройки',icon:'i-lucide-settings'}]
+const pageName=computed(()=>route.path.startsWith('/tickets/')?'Карточка заявки':[...links,...settings].find(l=>l.to===route.path)?.label??'Рабочее пространство')
+watch(()=>route.path,()=>{mobileOpen.value=false})
+function signOut(){ $auth.logout();return navigateTo('/login',{replace:true}) }
+function toggleTheme(){colorMode.preference=colorMode.value==='dark'?'light':'dark'}
+const ticketStore=useTicketStore();const employeeStore=useEmployeeStore();const categoryStore=useCategoryStore();const stops:Array<()=>void>=[]
+onMounted(()=>{stops.push(ticketStore.$subscribe(m=>console.log('[Pinia/tickets]',m.type)),employeeStore.$subscribe(m=>console.log('[Pinia/employees]',m.type)),categoryStore.$subscribe(m=>console.log('[Pinia/categories]',m.type)))})
+onUnmounted(()=>stops.forEach(stop=>stop()))
 </script>
-
 <template>
   <div class="sd-layout">
-    <aside class="sd-sidebar">
-      <ULink to="/" class="sd-brand"><span class="sd-logo">SD</span><span>ServiceDesk Lite<small>Рабочее пространство</small></span></ULink>
-      <p class="sd-nav-caption">УПРАВЛЕНИЕ</p>
-      <UNavigationMenu :items="links" orientation="vertical" color="info" variant="pill" class="sd-nav" aria-label="Основное меню" />
-      <p class="sd-sidebar-note">Учебный проект · Lab 05</p>
+    <aside class="sd-sidebar" :class="{'sd-sidebar-open':mobileOpen}">
+      <NuxtLink to="/" class="sd-brand"><span class="sd-logo">SD</span><span>ServiceDesk Lite<small>Рабочее пространство</small></span></NuxtLink>
+      <p class="sd-nav-caption">РАБОЧАЯ ОБЛАСТЬ</p><UNavigationMenu :items="links" orientation="vertical" color="info" variant="pill" class="sd-nav" aria-label="Рабочая область"/>
+      <p class="sd-nav-caption sd-nav-system">СИСТЕМА</p><UNavigationMenu :items="settings" orientation="vertical" color="info" variant="pill" class="sd-nav" aria-label="Система"/>
+      <div class="sd-sidebar-note"><span class="sd-online-dot"/> Локальный режим <small>1.0 RC3 · ServiceDesk Lite</small></div>
     </aside>
     <div class="sd-workspace">
-      <header class="sd-header"><span>Техническая поддержка / Рабочий стол</span><div class="sd-actions"><UBadge v-if="user" color="info" variant="subtle">{{ user.name }} · {{ user.role }}</UBadge><UButton color="neutral" variant="outline" size="sm" @click="signOut">Выйти</UButton></div></header>
-      <UMain class="sd-main"><slot /></UMain>
-      <footer class="sd-footer">ServiceDesk Lite · Локальное хранение данных</footer>
+      <header class="sd-header"><div class="sd-actions"><UButton class="sd-mobile-toggle" icon="i-lucide-menu" variant="ghost" color="neutral" aria-label="Открыть меню" @click="mobileOpen=!mobileOpen"/><span>Рабочее пространство</span><span class="sd-breadcrumb">/ {{pageName}}</span></div><div class="sd-actions"><ClientOnly><UButton :icon="colorMode.value==='dark'?'i-lucide-sun':'i-lucide-moon'" color="neutral" variant="ghost" aria-label="Переключить тему" @click="toggleTheme"/></ClientOnly><span v-if="user" class="sd-avatar" :title="user.role">{{user.name}}</span><span class="sd-user">Оператор</span><UButton color="neutral" variant="ghost" icon="i-lucide-log-out" aria-label="Выйти" @click="signOut"/></div></header>
+      <UMain class="sd-main"><slot/></UMain>
+      <footer class="sd-footer">ServiceDesk Lite · Учебный локальный прототип</footer>
     </div>
   </div>
 </template>
-
 <style>
-.sd-layout { --sd-bg:#0d1422; --sd-panel:#151f30; --sd-border:#2a384e; --sd-text:#e5edf8; --sd-muted:#9cacc1; --sd-accent:#7cb5ff; min-height:100vh; display:flex; background:var(--sd-bg); color:var(--sd-text); font-family:system-ui,sans-serif; }
-.sd-sidebar { width:240px; flex-shrink:0; display:flex; flex-direction:column; padding:24px 16px; background:#101a2a; border-right:1px solid var(--sd-border); }
-.sd-brand { display:flex; gap:12px; align-items:center; font-weight:700; font-size:17px; color:inherit; text-decoration:none; }
-.sd-brand small { display:block; font-size:11px; color:var(--sd-muted); font-weight:400; margin-top:3px; }
-.sd-logo { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:#2563eb; color:white; font-size:15px; flex-shrink:0; }
-.sd-nav-caption { margin:40px 10px 12px; font-size:11px; letter-spacing:.12em; color:var(--sd-muted); }
-.sd-nav { width:100%; }
-.sd-sidebar-note { margin-top:auto; padding-top:40px; font-size:12px; color:var(--sd-muted); }
-.sd-workspace { flex:1; min-width:0; display:flex; flex-direction:column; }
-.sd-header { min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 28px; border-bottom:1px solid var(--sd-border); font-size:13px; color:var(--sd-muted); }
-.sd-user { color:var(--sd-text); white-space:nowrap; }
-.sd-main { min-height:0; flex:1; width:100%; max-width:1440px; margin:0 auto; padding:32px 28px; }
-.sd-footer { padding:16px 28px; color:var(--sd-muted); font-size:12px; border-top:1px solid var(--sd-border); }
-.sd-page-heading { margin-bottom:28px; }
-.sd-eyebrow { font-size:11px; color:var(--sd-accent); text-transform:uppercase; letter-spacing:.14em; font-weight:600; }
-.sd-page-heading h1 { font-size:30px; font-weight:700; margin:8px 0; }
-.sd-page-heading p { color:var(--sd-muted); font-size:14px; }
-.sd-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:16px; }
-.sd-card { min-width:0; background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:12px; color:var(--sd-text); }
-.sd-card-body { display:flex; flex-direction:column; align-items:flex-start; gap:12px; height:100%; }
-.sd-card h2 { font-size:16px; font-weight:600; overflow-wrap:anywhere; }
-.sd-card p { color:var(--sd-muted); font-size:13px; }
-.sd-card strong { font-size:32px; font-weight:700; }
-.sd-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.sd-note { color:var(--sd-muted); font-size:13px; margin:12px 0; overflow-wrap:anywhere; }
-.sd-compare { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px; margin-top:16px; }
-.sd-compare > div { min-width:0; }
-.sd-compare .sd-actions { margin-bottom:12px; }
-.sd-demo { margin-top:24px; }
-@media (max-width:760px) { .sd-layout { flex-direction:column; } .sd-sidebar { width:100%; border-right:0; border-bottom:1px solid var(--sd-border); padding:16px; } .sd-nav-caption { margin-top:20px; } .sd-sidebar-note { display:none; } .sd-header,.sd-main,.sd-footer { padding-left:16px; padding-right:16px; } }
-/* Semantic colors and responsive overview. */
-.sd-metric-total { color:#e5edf8; }
-.sd-metric-new { color:#60a5fa; }
-.sd-metric-progress { color:#fbbf24; }
-.sd-metric-resolved { color:#4ade80; }
-.sd-metric-overdue { color:#f87171; }
-.sd-card.sd-overdue { border-color:#a84550; }
-.sd-card p.sd-overdue-text { color:#fca5a5; }
-.sd-overview-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:16px; }
-.sd-section-heading,.sd-overview-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.sd-overview-list { margin-top:12px; }
-.sd-overview-row { padding:12px 0; border-top:1px solid var(--sd-border); }
-.sd-overview-row > div { min-width:0; overflow-wrap:anywhere; }
-.sd-overview-row > :last-child { flex-shrink:0; }
-@media (max-width:1000px) { .sd-overview-grid { grid-template-columns:1fr; } }
+.sd-layout{--sd-bg:#101521;--sd-sidebar:#131b2b;--sd-panel:#161f30;--sd-border:#2a384b;--sd-text:#e5edf8;--sd-muted:#9cacc1;--sd-accent:#7cb5ff;--sd-blue:#60a5fa;--sd-yellow:#eab308;--sd-green:#22c55e;--sd-red:#f87171;min-height:100vh;display:flex;background:var(--sd-bg);color:var(--sd-text);font-family:system-ui,sans-serif;color-scheme:dark;font-size:14px}
+.light .sd-layout{--sd-bg:#f3f6fb;--sd-sidebar:#fff;--sd-panel:#fff;--sd-border:#dce4ef;--sd-text:#17263d;--sd-muted:#53657d;--sd-accent:#1d5eb5;--sd-blue:#2563eb;--sd-yellow:#a16207;--sd-green:#15803d;--sd-red:#b91c1c;color-scheme:light}
+.sd-sidebar{width:218px;flex-shrink:0;display:flex;flex-direction:column;position:sticky;top:0;height:100dvh;padding:22px 14px;background:var(--sd-sidebar);border-right:1px solid var(--sd-border)}
+.sd-brand{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700;color:inherit;text-decoration:none;padding:0 6px}.sd-brand small{display:block;color:var(--sd-muted);font-size:10px;font-weight:400;margin-top:3px}.sd-logo{display:grid;place-items:center;width:36px;height:36px;background:#2563eb;border-radius:10px;color:white;font-size:14px;flex-shrink:0}
+.sd-nav-caption{font-size:10px;letter-spacing:.11em;color:var(--sd-muted);margin:28px 8px 10px}.sd-nav-system{border-top:1px solid var(--sd-border);padding-top:20px;margin-top:22px}.sd-nav{width:100%}.sd-sidebar-note{margin-top:auto;color:var(--sd-muted);font-size:12px;padding:12px 8px}.sd-sidebar-note small{display:block;margin-top:7px}.sd-online-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--sd-green);margin-right:5px}
+.sd-workspace{display:flex;flex-direction:column;flex:1;min-width:0}.sd-header{position:sticky;top:0;z-index:10;background:var(--sd-bg);min-height:58px;display:flex;align-items:center;justify-content:space-between;padding:10px 24px;gap:12px;border-bottom:1px solid var(--sd-border);color:var(--sd-muted);font-size:13px}.sd-breadcrumb{color:var(--sd-text)}.sd-avatar{display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:#2563eb;color:#fff;font-size:11px;font-weight:700}.sd-user{color:var(--sd-text)}.sd-mobile-toggle{display:none!important}.sd-main{width:100%;max-width:1600px;margin:0 auto;padding:24px;flex:1;min-height:0}.sd-footer{border-top:1px solid var(--sd-border);padding:14px 24px;color:var(--sd-muted);font-size:11px}
+.sd-page-heading{margin-bottom:20px}.sd-page-heading h1{font-size:26px;font-weight:700;line-height:1.2;margin:5px 0 7px}.sd-page-heading p,.sd-muted{color:var(--sd-muted);font-size:13px}.sd-eyebrow{color:var(--sd-accent);font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:650}.sd-heading-row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}.sd-heading-row .sd-page-heading{margin:0}
+.sd-card{min-width:0;background:var(--sd-panel)!important;border:1px solid var(--sd-border);border-radius:11px;color:var(--sd-text);box-shadow:none}.sd-card h2,.sd-section-title{font-size:15px;font-weight:650;overflow-wrap:anywhere}.sd-card p{color:var(--sd-muted);font-size:13px}.sd-card-body{display:flex;flex-direction:column;align-items:flex-start;gap:11px;height:100%}.sd-card strong{font-weight:700}.sd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}.sd-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sd-note{color:var(--sd-muted);font-size:12px;margin:12px 0;overflow-wrap:anywhere}.sd-section-heading,.sd-overview-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.sd-overview-row{padding:10px 0;border-top:1px solid var(--sd-border)}.sd-overview-row>div{min-width:0;overflow-wrap:anywhere}.sd-overview-list{margin-top:12px}.sd-overview-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px}.sd-stack{display:grid;gap:14px}.sd-select,.sd-input,.sd-textarea{width:100%;min-width:0;color:var(--sd-text);background:var(--sd-bg);border:1px solid var(--sd-border);border-radius:7px;padding:8px 10px;font-size:13px}.sd-select:focus-visible,.sd-input:focus-visible,.sd-textarea:focus-visible{outline:2px solid var(--sd-accent);outline-offset:1px}.sd-textarea{resize:vertical;min-height:100px}.sd-filter-grid,.sd-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}.sd-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sd-filter-grid label,.sd-form-grid label,.sd-field{display:grid;gap:6px;color:var(--sd-muted);font-size:12px}.sd-span-all{grid-column:1/-1}.sd-error{color:var(--sd-red)!important;font-size:13px}.sd-table-wrap{overflow-x:auto}.sd-table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}.sd-table th{color:var(--sd-muted);font-weight:500;text-align:left;background:var(--sd-sidebar);font-size:11px;letter-spacing:.02em}.sd-table td,.sd-table th{padding:12px 10px;border-bottom:1px solid var(--sd-border);vertical-align:middle}.sd-table tbody tr:last-child td{border-bottom:0}.sd-table tbody tr:hover{background:color-mix(in srgb,var(--sd-accent) 5%,transparent)}.sd-table a,.sd-link{color:var(--sd-accent);text-decoration:none}.sd-table a:hover,.sd-link:hover{text-decoration:underline}.sd-table .sd-title-cell{white-space:normal;min-width:180px;max-width:340px;overflow-wrap:anywhere}.sd-empty{padding:28px;text-align:center;color:var(--sd-muted);font-size:13px}.sd-metric-total{color:var(--sd-text)}.sd-metric-new{color:var(--sd-blue)}.sd-metric-progress{color:var(--sd-yellow)}.sd-metric-resolved{color:var(--sd-green)}.sd-metric-overdue{color:var(--sd-red)}.sd-card.sd-overdue{border-color:var(--sd-red)}.sd-overdue-text{color:var(--sd-red)!important}.sd-metric-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.sd-metric-value{font-size:30px;font-weight:700;line-height:1.25;margin-top:8px}.sd-metric-label{color:var(--sd-muted);font-size:12px;font-weight:500}.sd-progress-track{height:7px;background:var(--sd-border);border-radius:99px;overflow:hidden}.sd-progress-fill{height:100%;background:var(--sd-blue);border-radius:99px}.sd-bars{display:grid;gap:13px}.sd-bar-label{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:6px}.sd-badge{display:inline-flex;align-items:center;gap:5px;border-radius:5px;background:color-mix(in srgb,currentColor 10%,transparent);border:1px solid color-mix(in srgb,currentColor 30%,transparent);padding:3px 7px;font-size:11px;white-space:nowrap}.sd-badge-new{color:var(--sd-blue)}.sd-badge-in-progress{color:var(--sd-yellow)}.sd-badge-resolved{color:var(--sd-green)}.sd-badge-critical{color:var(--sd-red)}.sd-badge-high{color:var(--sd-yellow)}.sd-badge-normal,.sd-badge-low{color:var(--sd-muted)}.sd-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.sd-lane{border:1px solid var(--sd-border);background:var(--sd-sidebar);border-radius:11px;min-height:360px;padding:12px;min-width:0}.sd-lane-target{outline:2px dashed var(--sd-accent);outline-offset:-3px}.sd-lane-items{display:grid;gap:10px;margin-top:14px}.sd-board-card{background:var(--sd-panel);border:1px solid var(--sd-border);padding:13px;border-radius:8px;display:grid;gap:9px;min-width:0;overflow-wrap:anywhere;cursor:grab}.sd-history{display:grid;gap:12px;margin-top:12px}.sd-history li{border-left:2px solid var(--sd-border);padding:0 0 0 12px;overflow-wrap:anywhere;white-space:pre-wrap}.sd-history small{display:block;color:var(--sd-muted);margin-top:4px;font-size:11px}.sd-kpi-note{font-size:11px;color:var(--sd-muted);margin-top:7px}.sd-donut-layout{display:flex;align-items:center;gap:24px;flex-wrap:wrap}.sd-donut{width:150px;height:150px;position:relative;display:grid;place-items:center;flex-shrink:0}.sd-donut svg{width:100%;height:100%}.sd-donut-center{position:absolute;text-align:center}.sd-donut-center strong{display:block;font-size:27px}.sd-donut-center span{color:var(--sd-muted);font-size:11px}.sd-legend{display:grid;gap:9px;flex:1;min-width:140px}.sd-legend span{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}.sd-legend-row{display:flex;justify-content:space-between;gap:15px;font-size:13px}
+@media(max-width:1150px){.sd-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.sd-overview-grid{grid-template-columns:1fr}}@media(max-width:760px){.sd-sidebar{display:none;position:fixed;z-index:30;top:58px;height:calc(100dvh - 58px);box-shadow:0 15px 40px #0005}.sd-sidebar-open{display:flex}.sd-mobile-toggle{display:inline-flex!important}.sd-main{padding:16px}.sd-header{padding:10px 14px}.sd-breadcrumb,.sd-user{display:none}.sd-board{grid-template-columns:1fr}.sd-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sd-form-grid{grid-template-columns:1fr}.sd-page-heading h1{font-size:23px}}
 </style>

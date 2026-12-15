@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Ticket } from '../stores/ticket'
+import type { Ticket } from '../utils/serviceDesk'
 import { priorities } from '../utils/ticketWorkflow'
 import type { Priority } from '../utils/ticketWorkflow'
 const props = defineProps<{ ticket: Ticket }>()

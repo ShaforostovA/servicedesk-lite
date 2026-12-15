@@ -2,8 +2,8 @@ export const priorities = { low: 'Низкий', normal: 'Обычный', high:
 export type Priority = keyof typeof priorities
 export const statusLabels = { new: 'Новая', 'in-progress': 'В работе', resolved: 'Решена' } as const
 export type TicketEvent = { at: string; message: string }
-export function addEvent(ticket: { history?: TicketEvent[] }, message: string) {
-  ticket.history = [...(ticket.history ?? []), { at: new Date().toISOString(), message }].slice(-100)
+export function addEvent(ticket: { history?: TicketEvent[] }, message: string, at = new Date().toISOString()) {
+  ticket.history = [...(ticket.history ?? []), { at, message }].slice(-100)
 }
 export function csvCell(value: unknown): string {
   let text = String(value ?? '')

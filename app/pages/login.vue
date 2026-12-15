@@ -38,7 +38,7 @@ function submit() {
         </form>
         <div class="login-hint"><strong>Демонстрационный доступ</strong><p>Логин: <code>operator</code> · Пароль: <code>demo123</code></p><p>Авторизация учебная. Не вводите реальные пароли.</p></div>
       </UCard>
-      <p class="login-footer">Промышленная разработка · Лабораторная № 5</p>
+      <p class="login-footer">ServiceDesk Lite · 1.0 RC</p>
     </div>
   </main>
 </template>
@@ -57,4 +57,10 @@ function submit() {
 .login-hint { border-top:1px solid #2a384e; padding-top:16px; display:grid; gap:6px; font-size:13px; }
 .login-hint code { color:#7cb5ff; }
 .login-footer { text-align:center; margin-top:20px; }
+.light .login-page { background:#f3f6fb; color:#17263d; color-scheme:light; }
+.light .login-card { background:#fff; color:#17263d; border-color:#dce4ef; }
+.light .login-brand p,.light .login-heading p,.light .login-hint p,.light .login-footer { color:#53657d; }
+.light .login-heading span,.light .login-hint code { color:#1d5eb5; }
+.light .login-hint { border-color:#dce4ef; }
+.light .login-error { color:#b91c1c; }
 </style>

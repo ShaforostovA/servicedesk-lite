@@ -1,53 +1,13 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['auth'] })
+import { useTicketStatistics } from '../composables/useTicketStatistics'
+import { employeeCapacity, employeeMetrics } from '../utils/teamRules'
 import { isOverdue } from '../utils/deadlines'
-const store = useTicketStore()
-const employeeStore = useEmployeeStore()
-const categoryStore = useCategoryStore()
-const { ready, today, items, urgentTickets } = useTicketStatistics()
-watch(() => store.total, (value, oldValue) => console.log('[Overview] Всего заявок:', oldValue, '→', value))
-
+definePageMeta({middleware:['auth']})
+const store=useTicketStore();const employees=useEmployeeStore();const categories=useCategoryStore()
+const {ready,today,items,urgentTickets,statusCounts,load,unassigned,openCount}=useTicketStatistics()
+const links:Record<string,string>={total:'/tickets',new:'/tickets?status=new',progress:'/tickets?status=in-progress',resolved:'/tickets?status=resolved',overdue:'/tickets?overdue=1'}
+const overloaded=computed(()=>employees.items.filter(e=>employeeMetrics(store.items,e.id,today.value).open>=employeeCapacity(e)).length)
+const unavailableAssigned=computed(()=>store.items.filter(t=>t.status!=='resolved'&&employees.items.some(e=>e.id===t.employeeId&&!e.available)).length)
+const critical=computed(()=>store.items.filter(t=>t.status!=='resolved'&&t.priority==='critical').length)
 </script>
-
-<template>
-  <section>
-    <div class="sd-page-heading">
-      <span class="sd-eyebrow">Обзор</span>
-      <h1>Панель управления</h1>
-      <p>Актуальные показатели по заявкам в хранилище Pinia.</p>
-    </div>
-    <div v-if="ready" class="sd-grid">
-      <UCard v-for="item in items" :key="item.title" class="sd-card">
-        <div class="sd-card-body">
-          <h2>{{ item.title }}</h2>
-          <strong :class="`sd-metric-${item.tone}`">{{ item.count }}</strong>
-          <p>{{ item.tone === 'overdue' ? 'Открытые с истёкшим сроком' : 'Данные хранилища' }}</p>
-        </div>
-      </UCard>
-    </div>
-    <p v-else class="sd-note">Загрузка данных…</p>
-    <p class="sd-note">Просроченные заявки входят в число открытых заявок. Срок считается истёкшим со следующего календарного дня.</p>
-    <template v-if="ready">
-      <div class="sd-overview-grid sd-demo">
-        <UCard class="sd-card">
-          <div class="sd-section-heading"><h2>Открытые заявки</h2><UButton to="/tickets" color="info" variant="outline" size="sm">Все заявки</UButton></div>
-          <div v-if="urgentTickets.length" class="sd-overview-list">
-            <div v-for="ticket in urgentTickets" :key="ticket.id" class="sd-overview-row">
-              <div><p>{{ ticket.id }}</p><span>{{ ticket.title }}</span><p v-if="ticket.dueDate">Срок: {{ ticket.dueDate }}</p></div>
-              <UBadge v-if="isOverdue(ticket, today)" color="error" variant="subtle">Просрочена</UBadge>
-              <UBadge v-else :color="ticket.status === 'new' ? 'info' : 'warning'" variant="subtle">{{ ticket.status === 'new' ? 'Новая' : 'В работе' }}</UBadge>
-            </div>
-          </div>
-          <p v-else class="sd-note">Открытых заявок нет.</p>
-        </UCard>
-        <UCard class="sd-card">
-          <h2>Команда и категории</h2>
-          <div class="sd-overview-list">
-            <div class="sd-overview-row"><div><p>Доступные сотрудники</p><span>{{ employeeStore.activeCount }} из {{ employeeStore.items.length }}</span></div><UButton to="/employees" color="info" variant="ghost" size="sm">Открыть</UButton></div>
-            <div class="sd-overview-row"><div><p>Активные категории</p><span>{{ categoryStore.activeCount }} из {{ categoryStore.items.length }}</span></div><UButton to="/categories" color="info" variant="ghost" size="sm">Открыть</UButton></div>
-          </div>
-        </UCard>
-      </div>
-    </template>
-  </section>
-</template>
+<template><section class="sd-stack"><div class="sd-heading-row"><div class="sd-page-heading"><span class="sd-eyebrow">Обзор</span><h1>Панель управления</h1><p>Состояние обращений и загрузка службы поддержки.</p></div><UButton to="/tickets/new" color="info" icon="i-lucide-plus">Новая заявка</UButton></div><template v-if="ready"><div class="sd-metric-grid"><NuxtLink v-for="item in items" :key="item.tone" :to="links[item.tone]" class="sd-card p-4 hover:opacity-85"><div class="sd-metric-label">{{item.title}}</div><div class="sd-metric-value" :class="`sd-metric-${item.tone}`">{{item.count}}</div></NuxtLink></div><div class="sd-overview-grid"><StatusDonut :counts="statusCounts"/><WorkloadChart :rows="load" :unassigned="unassigned"/></div><div class="sd-overview-grid"><UCard class="sd-card"><div class="sd-section-heading"><h2>Открытые заявки</h2><UButton to="/tickets" size="xs" color="info" variant="ghost">Все заявки</UButton></div><div v-if="urgentTickets.length" class="sd-overview-list"><div v-for="ticket in urgentTickets" :key="ticket.id" class="sd-overview-row"><div><NuxtLink class="sd-link" :to="`/tickets/${ticket.id}`">{{ticket.id}} · {{ticket.title}}</NuxtLink><p v-if="ticket.dueDate">Срок: {{ticket.dueDate}}</p></div><TicketStatus :ticket="ticket" :overdue="isOverdue(ticket,today)"/></div></div><p v-else class="sd-empty">Открытых заявок нет.</p></UCard><UCard class="sd-card"><h2>Операционные показатели</h2><div class="sd-overview-list"><div class="sd-overview-row"><span>Критические открытые</span><strong class="sd-metric-overdue">{{critical}}</strong></div><div class="sd-overview-row"><span>Без исполнителя</span><strong>{{unassigned}} / {{openCount}}</strong></div><div class="sd-overview-row"><span>Доступные сотрудники</span><NuxtLink class="sd-link" to="/employees">{{employees.activeCount}} / {{employees.items.length}}</NuxtLink></div><div class="sd-overview-row"><span>Активные категории</span><NuxtLink class="sd-link" to="/categories">{{categories.activeCount}} / {{categories.items.length}}</NuxtLink></div><div class="sd-overview-row"><span>Сотрудники на лимите нагрузки</span><NuxtLink class="sd-link" to="/employees">{{overloaded}}</NuxtLink></div><div class="sd-overview-row"><span>Открытые у недоступных исполнителей</span><strong :class="unavailableAssigned?'sd-overdue-text':''">{{unavailableAssigned}}</strong></div><div class="sd-overview-row"><span>Доля решённых заявок</span><strong class="sd-metric-resolved">{{store.total?Math.round(store.resolvedCount/store.total*100):0}}%</strong></div></div></UCard></div><p class="sd-note">Просроченные входят в число открытых. Срок истекает со следующего календарного дня.</p></template><p v-else class="sd-note">Загрузка данных…</p></section></template>
