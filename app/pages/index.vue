@@ -1,53 +1,25 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['auth'] })
+import { useTicketStatistics } from '../composables/useTicketStatistics'
+import { employeeCapacity, employeeMetrics } from '../utils/teamRules'
+import { sortUrgent,countByStatus } from '../utils/serviceDesk'
 import { isOverdue } from '../utils/deadlines'
-const store = useTicketStore()
-const employeeStore = useEmployeeStore()
-const categoryStore = useCategoryStore()
-const { ready, today, items, urgentTickets } = useTicketStatistics()
-watch(() => store.total, (value, oldValue) => console.log('[Overview] Всего заявок:', oldValue, '→', value))
-
+definePageMeta({middleware:['auth']})
+const store=useTicketStore();const employees=useEmployeeStore();const categories=useCategoryStore()
+const platform=usePlatformStore(),{$auth}=useNuxtApp();const {ready,today}=useTicketStatistics()
+const visible=computed(()=>store.items.filter(t=>platform.dashboardIds.includes(t.id)))
+const statusCounts=computed(()=>countByStatus(visible.value))
+const open=computed(()=>visible.value.filter(t=>!['resolved','closed'].includes(t.status))),openCount=computed(()=>open.value.length),urgentTickets=computed(()=>sortUrgent(open.value).slice(0,6)),unassigned=computed(()=>open.value.filter(t=>!t.employeeId).length)
+const load=computed(()=>employees.items.map(e=>({id:e.id,name:e.name,available:e.available,capacity:employeeCapacity(e),count:open.value.filter(t=>t.employeeId===e.id).length})).sort((a,b)=>b.count-a.count))
+const items=computed(()=>[{title:'Всего заявок',tone:'total',count:visible.value.length},{title:'Новые / назначенные',tone:'new',count:statusCounts.value.new+statusCounts.value.assigned},{title:'В работе / ожидание',tone:'progress',count:statusCounts.value['in-progress']+statusCounts.value.waiting},{title:'Решённые / закрытые',tone:'resolved',count:statusCounts.value.resolved+statusCounts.value.closed},{title:'Просроченные',tone:'overdue',count:visible.value.filter(t=>isOverdue(t,today.value)).length}])
+const links:Record<string,string>={total:'/tickets',new:'/tickets?group=new',progress:'/tickets?group=work',resolved:'/tickets?group=done',overdue:'/tickets?overdue=1'}
+const overloaded=computed(()=>employees.items.filter(e=>employeeMetrics(visible.value,e.id,today.value).open>=employeeCapacity(e)).length)
+const unavailableAssigned=computed(()=>open.value.filter(t=>employees.items.some(e=>e.id===t.employeeId&&!e.available)).length)
+const critical=computed(()=>open.value.filter(t=>t.priority==='critical').length)
+const slaBreaches=computed(()=>open.value.filter(t=>Date.parse(t.resolutionDueAt)<Date.now()).length)
 </script>
+<template><section class="sd-stack"><div class="sd-heading-row"><div class="sd-page-heading"><span class="sd-eyebrow">Обзор</span><h1>Панель управления</h1><p>Состояние обращений и загрузка службы поддержки.</p></div><UButton v-if="$auth.has('ticket.create')" to="/tickets/new" color="info" icon="i-lucide-plus">Новая заявка</UButton></div><template v-if="ready"><div class="sd-metric-grid"><NuxtLink v-for="item in items" :key="item.tone" :to="links[item.tone]" class="sd-card p-4 hover:opacity-85"><div class="sd-metric-label">{{item.title}}</div><div class="sd-metric-value" :class="`sd-metric-${item.tone}`">{{item.count}}</div></NuxtLink></div><div class="sd-overview-grid sd-dashboard-columns"><div class="sd-dashboard-column"><StatusDonut :counts="statusCounts"/><UCard class="sd-card"><div class="sd-section-heading"><h2>Открытые заявки</h2><UButton to="/tickets" size="xs" color="info" variant="ghost">Все заявки</UButton></div><div v-if="urgentTickets.length" class="sd-overview-list"><div v-for="ticket in urgentTickets" :key="ticket.id" class="sd-overview-row"><div><NuxtLink class="sd-link" :to="`/tickets/${ticket.id}`">{{ticket.id}} · {{ticket.title}}</NuxtLink><p v-if="ticket.dueDate">Срок: {{ticket.dueDate}}</p></div><TicketStatus :ticket="ticket" :overdue="isOverdue(ticket,today)"/></div></div><p v-else class="sd-empty">Открытых заявок нет.</p></UCard></div><div class="sd-dashboard-column"><WorkloadChart :rows="load" :unassigned="unassigned"/><UCard class="sd-card"><h2>Операционные показатели</h2><div class="sd-overview-list"><div class="sd-overview-row"><span>Нарушен SLA решения</span><strong class="sd-metric-overdue">{{slaBreaches}}</strong></div><div class="sd-overview-row"><span>Критические открытые</span><strong class="sd-metric-overdue">{{critical}}</strong></div><div class="sd-overview-row"><span>Без исполнителя</span><strong>{{unassigned}} / {{openCount}}</strong></div><div class="sd-overview-row"><span>Доступные сотрудники</span><NuxtLink class="sd-link" to="/employees">{{employees.activeCount}} / {{employees.items.length}}</NuxtLink></div><div class="sd-overview-row"><span>Активные категории</span><NuxtLink class="sd-link" to="/categories">{{categories.activeCount}} / {{categories.items.length}}</NuxtLink></div><div class="sd-overview-row"><span>Сотрудники на лимите нагрузки</span><NuxtLink class="sd-link" to="/employees">{{overloaded}}</NuxtLink></div><div class="sd-overview-row"><span>Открытые у недоступных исполнителей</span><strong :class="unavailableAssigned?'sd-overdue-text':''">{{unavailableAssigned}}</strong></div><div class="sd-overview-row"><span>Доля решённых заявок</span><strong class="sd-metric-resolved">{{visible.length?Math.round((statusCounts.resolved+statusCounts.closed)/visible.length*100):0}}%</strong></div></div></UCard></div></div><p class="sd-note">Просроченные входят в число открытых. Срок истекает со следующего календарного дня.</p></template><p v-else class="sd-note">Загрузка данных…</p></section></template>
 
-<template>
-  <section>
-    <div class="sd-page-heading">
-      <span class="sd-eyebrow">Обзор</span>
-      <h1>Панель управления</h1>
-      <p>Актуальные показатели по заявкам в хранилище Pinia.</p>
-    </div>
-    <div v-if="ready" class="sd-grid">
-      <UCard v-for="item in items" :key="item.title" class="sd-card">
-        <div class="sd-card-body">
-          <h2>{{ item.title }}</h2>
-          <strong :class="`sd-metric-${item.tone}`">{{ item.count }}</strong>
-          <p>{{ item.tone === 'overdue' ? 'Открытые с истёкшим сроком' : 'Данные хранилища' }}</p>
-        </div>
-      </UCard>
-    </div>
-    <p v-else class="sd-note">Загрузка данных…</p>
-    <p class="sd-note">Просроченные заявки входят в число открытых заявок. Срок считается истёкшим со следующего календарного дня.</p>
-    <template v-if="ready">
-      <div class="sd-overview-grid sd-demo">
-        <UCard class="sd-card">
-          <div class="sd-section-heading"><h2>Открытые заявки</h2><UButton to="/tickets" color="info" variant="outline" size="sm">Все заявки</UButton></div>
-          <div v-if="urgentTickets.length" class="sd-overview-list">
-            <div v-for="ticket in urgentTickets" :key="ticket.id" class="sd-overview-row">
-              <div><p>{{ ticket.id }}</p><span>{{ ticket.title }}</span><p v-if="ticket.dueDate">Срок: {{ ticket.dueDate }}</p></div>
-              <UBadge v-if="isOverdue(ticket, today)" color="error" variant="subtle">Просрочена</UBadge>
-              <UBadge v-else :color="ticket.status === 'new' ? 'info' : 'warning'" variant="subtle">{{ ticket.status === 'new' ? 'Новая' : 'В работе' }}</UBadge>
-            </div>
-          </div>
-          <p v-else class="sd-note">Открытых заявок нет.</p>
-        </UCard>
-        <UCard class="sd-card">
-          <h2>Команда и категории</h2>
-          <div class="sd-overview-list">
-            <div class="sd-overview-row"><div><p>Доступные сотрудники</p><span>{{ employeeStore.activeCount }} из {{ employeeStore.items.length }}</span></div><UButton to="/employees" color="info" variant="ghost" size="sm">Открыть</UButton></div>
-            <div class="sd-overview-row"><div><p>Активные категории</p><span>{{ categoryStore.activeCount }} из {{ categoryStore.items.length }}</span></div><UButton to="/categories" color="info" variant="ghost" size="sm">Открыть</UButton></div>
-          </div>
-        </UCard>
-      </div>
-    </template>
-  </section>
-</template>
+<style scoped>
+.sd-dashboard-columns { align-items: start; }
+.sd-dashboard-column { display: grid; gap: 14px; align-content: start; min-width: 0; }
+</style>

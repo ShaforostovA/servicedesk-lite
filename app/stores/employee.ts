@@ -1,29 +1,11 @@
 import { defineStore } from 'pinia'
-
-export interface Employee {
-  id: string
-  name: string
-  available: boolean
-}
-
-export const useEmployeeStore = defineStore('employees', () => {
-  const items = ref<Employee[]>(["Алексей Иванов", "Мария Петрова", "Дмитрий Смирнов", "Анна Волкова", "Илья Соколов"].map((name, index) => ({ id: 'employee-' + (index + 1), name, available: true })))
-  const activeCount = computed(() => items.value.filter(item => item.available).length)
-  function create(name: string) {
-    const value = name.trim()
-    if (!value) return
-    const id = crypto.randomUUID()
-    items.value.push({ id, name: value, available: true })
-    return id
-  }
-  function update(id: string, changes: Partial<Omit<Employee, 'id'>>) {
-    const item = items.value.find(x => x.id === id)
-    if (!item || (changes.name !== undefined && !changes.name.trim())) return
-    Object.assign(item, changes, changes.name === undefined ? {} : { name: changes.name.trim() })
-  }
-  function remove(id: string) {
-    const index = items.value.findIndex(x => x.id === id)
-    if (index >= 0) items.value.splice(index, 1)
-  }
-  return { items, activeCount, create, update, remove }
-}, { persist: { storage: piniaPluginPersistedstate.localStorage() } })
+import type { EmployeeProfile } from '../utils/teamRules'
+export interface Employee extends EmployeeProfile {id:string;teamId:string;active:boolean}
+export const useEmployeeStore=defineStore('employees',()=>{
+ const p=usePlatformStore(),items=computed(()=>p.employees.filter(e=>e.active)),activeCount=computed(()=>items.value.filter(e=>e.available).length)
+ function saveProfile(id:string,profile:EmployeeProfile&{teamId?:string}){return p.mutate('employees/save',{...profile,id,teamId:profile.teamId||items.value.find(e=>e.id===id)?.teamId||p.teams[0]?.id})}
+ function create(name:string){return saveProfile('',{name,available:true})}
+ function update(id:string,changes:Partial<EmployeeProfile>){const e=items.value.find(x=>x.id===id);return e?saveProfile(id,{...e,...changes}):Promise.resolve({ok:false as const,error:'Сотрудник не найден.'})}
+ async function remove(id:string){return (await p.mutate('employees/archive',{id})).ok}
+ return {items,activeCount,create,saveProfile,update,remove}
+})

@@ -1,70 +1,37 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['auth'] })
-const store = useEmployeeStore()
-const name = ref('')
-const toast = useToast()
-const confirmOpen = ref(false)
-const pending = ref<{ id: string; name: string } | null>(null)
-const lastChange = ref('Пока нет изменений')
-const ready = ref(false)
-onMounted(() => { ready.value = true })
-watch(() => store.activeCount, (value, oldValue) => console.log('[EmployeeCard] Активные:', oldValue, '→', value))
-function addItem() {
-  if (store.create(name.value)) {
-    lastChange.value = `Создано: ${name.value.trim()}`
-    toast.add({ title: 'Сотрудник добавлен', description: name.value.trim(), color: 'success' })
-    name.value = ''
-  }
-}
-function onChange(name: string, value: boolean) {
-  lastChange.value = `${name}: ${value ? 'Доступен' : 'Занят'}`
-  toast.add({ title: 'Доступность изменена', description: lastChange.value, color: 'success' })
-}
-function rename(id: string, name: string) {
-  if (!name.trim() || !store.items.some(item => item.id === id)) return
-  store.update(id, { name })
-  lastChange.value = `Новое название: ${name}`
-  toast.add({ title: 'Изменения сохранены', description: name, color: 'success' })
-}
-function requestRemove(id: string) {
-  const item = store.items.find(entry => entry.id === id)
-  if (!item) return
-  pending.value = { id: item.id, name: item.name }
-  confirmOpen.value = true
-}
-function confirmRemove() {
-  const item = pending.value
-  pending.value = null
-  if (!item || !store.items.some(entry => entry.id === item.id)) return
-  store.remove(item.id)
-  lastChange.value = `Удалено: ${item.name}`
-  toast.add({ title: 'Запись удалена', description: item.name, color: 'success' })
-}
+import type { EmployeeProfile } from '../utils/teamRules'
+import { employeeCapacity, employeeMetrics, supportLines } from '../utils/teamRules'
+import { useTicketStatistics } from '../composables/useTicketStatistics'
+definePageMeta({middleware:['auth']})
+const platform=usePlatformStore();const {$auth}=useNuxtApp();const store=useEmployeeStore(), tickets=useTicketStore(), toast=useToast()
+const {ready,today}=useTicketStatistics()
+const search=ref(''), availability=ref(''), line=ref(''), editOpen=ref(false), detailOpen=ref(false), confirmOpen=ref(false), editId=ref(''), detailId=ref(''), pending=ref(''), error=ref('')
+const blank=():EmployeeProfile&{teamId:string}=>({teamId:platform.teams[0]?.id||'',name:'',position:'Специалист технической поддержки',line:'L2',email:'',phone:'',capacity:8,available:true})
+const draft=reactive<EmployeeProfile&{teamId:string}>(blank())
+const rows=computed(()=>store.items.map(e=>({...e,limit:employeeCapacity(e),metrics:employeeMetrics(tickets.items,e.id,today.value)})).sort((a,b)=>a.name.localeCompare(b.name,'ru')))
+const filtered=computed(()=>rows.value.filter(e=>`${e.name} ${e.position??''} ${e.email??''} ${e.phone??''}`.toLowerCase().includes(search.value.trim().toLowerCase())&&(!line.value||e.line===line.value)&&(!availability.value||(availability.value==='overloaded'?e.metrics.open>=e.limit:availability.value==='available'?e.available:!e.available))))
+const overloaded=computed(()=>rows.value.filter(e=>e.metrics.open>=e.limit).length)
+const availableSlots=computed(()=>rows.value.filter(e=>e.available).reduce((sum,e)=>sum+Math.max(0,e.limit-e.metrics.open),0))
+const detail=computed(()=>rows.value.find(e=>e.id===detailId.value))
+const detailTickets=computed(()=>tickets.items.filter(t=>t.employeeId===detailId.value).sort((a,b)=>Number(['resolved','closed'].includes(a.status))-Number(['resolved','closed'].includes(b.status))||b.id.localeCompare(a.id)))
+function edit(id=''){const e=store.items.find(x=>x.id===id);editId.value=id;Object.assign(draft,blank(),e?{...e,position:e.position??'',line:e.line??'',capacity:employeeCapacity(e)}:{});error.value='';editOpen.value=true}
+async function save(){const r=await store.saveProfile(editId.value,{teamId:draft.teamId,name:draft.name,position:draft.position,line:draft.line,email:draft.email,phone:draft.phone,capacity:draft.capacity,available:draft.available});if(!r.ok){error.value=r.error;return}editOpen.value=false;toast.add({title:'Профиль сохранён',color:'success'})}
+async function toggle(id:string){const e=store.items.find(x=>x.id===id);if(!e)return;const r=await store.update(id,{available:!e.available});toast.add({title:r.ok?'Доступность изменена':'Изменение не сохранено',description:r.ok?'Существующие назначения сохранены.':r.error,color:r.ok?'success':'error'})}
+async function remove(){const ok=await store.remove(pending.value);toast.add({title:ok?'Сотрудник архивирован':'Удаление невозможно',description:ok?undefined:'Сотрудник связан с заявками. Сделайте его недоступным.',color:ok?'success':'error'});pending.value=''}
+function initials(name:string){return name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}
 </script>
-
 <template>
-  <section>
-    <div class="sd-page-heading">
-      <span class="sd-eyebrow">Сотрудники</span>
-      <h1>Команда поддержки</h1>
-      <p>Создавайте, редактируйте и удаляйте записи. Изменения сохраняются в браузере.</p>
-    </div>
-    <template v-if="ready">
-      <UCard class="sd-card">
-        <form class="sd-actions" @submit.prevent="addItem">
-          <UInput v-model="name" placeholder="Имя сотрудника" aria-label="Имя сотрудника" :maxlength="100" class="min-w-0 flex-1" />
-          <UButton type="submit" color="info" :disabled="!name.trim()">Добавить</UButton>
-        </form>
-      </UCard>
-      <p class="sd-note">Активных: {{ store.activeCount }} из {{ store.items.length }} · {{ lastChange }}</p>
-      <div v-if="store.items.length" class="sd-grid">
-        <EmployeeCard v-for="item in store.items" :key="item.id" :model-value="item.available" :name="item.name"
-          @update:model-value="store.update(item.id, { available: $event })" @changed="onChange(item.name, $event)"
-          @rename="rename(item.id, $event)" @remove="requestRemove(item.id)" />
-      </div>
-      <UCard v-else class="sd-card"><p>Записей пока нет.</p></UCard>
-    </template>
-    <p v-else class="sd-note">Загрузка данных…</p>
-    <ConfirmAction v-model:open="confirmOpen" title="Удалить сотрудника?" :description="`Запись «${pending?.name || ''}» будет удалена без возможности восстановления.`" confirm-label="Удалить" @confirm="confirmRemove" />
-  </section>
+<section class="sd-stack">
+  <div class="sd-heading-row"><div class="sd-page-heading"><span class="sd-eyebrow">Управление ресурсами</span><h1>Команда поддержки</h1><p>Профили специалистов, распределение нагрузки и доступность.</p></div><UButton v-if="$auth.has('employee.create')" color="info" icon="i-lucide-user-plus" @click="edit()">Добавить сотрудника</UButton></div>
+  <template v-if="ready">
+  <div class="sd-grid"><UCard class="sd-card"><div class="sd-metric-label">Всего сотрудников</div><div class="sd-metric-value">{{rows.length}}</div></UCard><UCard class="sd-card"><div class="sd-metric-label">Доступны</div><div class="sd-metric-value sd-metric-resolved">{{store.activeCount}}</div></UCard><UCard class="sd-card"><div class="sd-metric-label">Достигли лимита нагрузки</div><div class="sd-metric-value sd-metric-overdue">{{overloaded}}</div></UCard><UCard class="sd-card"><div class="sd-metric-label">Свободные места для заявок</div><div class="sd-metric-value sd-metric-new">{{availableSlots}}</div></UCard></div>
+  <UCard class="sd-card"><div class="sd-filter-grid"><label>Поиск<UInput v-model="search" icon="i-lucide-search" placeholder="ФИО, должность, контакты"/></label><label>Линия поддержки<select v-model="line" class="sd-select"><option value="">Все линии</option><option v-for="l in supportLines" :key="l">{{l}}</option></select></label><label>Доступность и нагрузка<select v-model="availability" class="sd-select"><option value="">Все сотрудники</option><option value="available">Доступны</option><option value="unavailable">Недоступны</option><option value="overloaded">Достигли лимита</option></select></label></div></UCard>
+  <UCard class="sd-card" :ui="{body:'p-0 sm:p-0'}"><div class="sd-section-heading p-4"><h2>Сотрудники</h2><span class="sd-muted">{{filtered.length}} из {{rows.length}}</span></div><div v-if="filtered.length" class="sd-table-wrap"><table class="sd-table"><thead><tr><th>Сотрудник</th><th>Линия</th><th>Доступность</th><th>Открытые / лимит</th><th>Решено</th><th>Просрочено</th><th>Действия</th></tr></thead><tbody><tr v-for="e in filtered" :key="e.id"><td><button class="sd-person" @click="detailId=e.id;detailOpen=true"><span class="sd-person-avatar">{{initials(e.name)}}</span><span><strong class="sd-link">{{e.name}}</strong><small>{{e.position||'Должность не указана'}} · {{platform.teams.find(t=>t.id===e.teamId)?.name||'—'}}</small></span></button></td><td>{{e.line||'—'}}</td><td><UBadge :color="e.available?'success':'neutral'" variant="subtle">{{e.available?'Доступен':'Недоступен'}}</UBadge></td><td><div style="min-width:110px"><span :class="e.metrics.open>=e.limit?'sd-overdue-text':''">{{e.metrics.open}} / {{e.limit}}</span><div class="sd-progress-track mt-2"><div class="sd-progress-fill" :style="{width:`${Math.min(100,e.metrics.open/e.limit*100)}%`,background:e.metrics.open>=e.limit?'var(--sd-red)':'var(--sd-blue)'}"/></div></div></td><td>{{e.metrics.resolved}}</td><td :class="e.metrics.overdue?'sd-overdue-text':''">{{e.metrics.overdue}}</td><td><div class="sd-actions"><UButton size="xs" color="info" variant="ghost" icon="i-lucide-pencil" v-if="$auth.has('employee.edit')" aria-label="Редактировать" @click="edit(e.id)"/><UButton size="xs" color="neutral" variant="outline" v-if="$auth.has('employee.edit')" @click="toggle(e.id)">{{e.available?'Отключить':'Включить'}}</UButton><UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" aria-label="Удалить" v-if="$auth.has('employee.deactivate')" @click="pending=e.id;confirmOpen=true"/></div></td></tr></tbody></table></div><p v-else class="sd-empty">Нет сотрудников по выбранным условиям.</p></UCard>
+  <p class="sd-note">Лимит нагрузки — ориентир для распределения, а не запрет назначения. Недоступные сотрудники исключаются из новых назначений, ранее назначенные обращения остаются у них.</p>
+  </template><p v-else class="sd-note">Загрузка…</p>
+  <UModal v-model:open="editOpen" :title="editId?'Редактирование профиля':'Новый сотрудник'" description="Справочник специалистов, не учётные записи."><template #body><form id="employee-form" class="sd-form-grid" @submit.prevent="save"><label class="sd-span-all">ФИО *<input v-model="draft.name" class="sd-input" required maxlength="100"/></label><label>Команда<select v-model="draft.teamId" class="sd-select" :disabled="!!editId" required><option v-for="t in platform.teams.filter(x=>x.active)" :key="t.id" :value="t.id">{{t.name}}</option></select></label><label>Должность<input v-model="draft.position" class="sd-input" maxlength="100"/></label><label>Линия<select v-model="draft.line" class="sd-select"><option value="">Не указана</option><option v-for="l in supportLines" :key="l">{{l}}</option></select></label><label>Email<input v-model="draft.email" type="email" class="sd-input" maxlength="150"/></label><label>Телефон<input v-model="draft.phone" class="sd-input" maxlength="40"/></label><label>Лимит открытых заявок<input v-model.number="draft.capacity" type="number" class="sd-input" min="1" max="100" required/></label><label>Доступность<select v-model="draft.available" class="sd-select"><option :value="true">Доступен</option><option :value="false">Недоступен</option></select></label><p v-if="error" class="sd-error sd-span-all" role="alert">{{error}}</p><div class="sd-actions sd-span-all"><UButton type="submit" color="info">Сохранить</UButton><UButton color="neutral" variant="ghost" @click="editOpen=false">Отмена</UButton></div></form></template></UModal>
+  <UModal v-model:open="detailOpen" :title="detail?.name||'Профиль сотрудника'" description="Назначенные обращения и текущая нагрузка."><template #body><div v-if="detail" class="sd-stack"><div><strong>{{detail.position||'Должность не указана'}} · {{detail.line||'Линия не указана'}}</strong><p class="sd-muted">{{detail.email||'Email не указан'}} · {{detail.phone||'Телефон не указан'}}</p></div><div class="sd-grid"><div>Новые <strong>{{detail.metrics.newCount}}</strong></div><div>В работе <strong>{{detail.metrics.inProgress}}</strong></div><div>Критические открытые <strong>{{detail.metrics.critical}}</strong></div><div>Решённые <strong>{{detail.metrics.resolved}}</strong></div></div><UButton :to="{path:'/tickets',query:{employee:detail.id}}" color="info" variant="outline" @click="detailOpen=false">Открыть в реестре</UButton><div v-for="t in detailTickets" :key="t.id" class="sd-overview-row"><NuxtLink :to="`/tickets/${t.id}`" class="sd-link" @click="detailOpen=false">{{t.id}} · {{t.title}}</NuxtLink><TicketStatus :ticket="t"/></div><p v-if="!detailTickets.length" class="sd-note">Нет назначенных заявок.</p></div></template></UModal>
+  <ConfirmAction v-model:open="confirmOpen" title="Удалить сотрудника?" description="Удаление допускается только при отсутствии связанных заявок." confirm-label="Удалить" @confirm="remove"/>
+</section>
 </template>
+<style scoped>.sd-person{display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer}.sd-person small{display:block;color:var(--sd-muted);margin-top:4px}.sd-person-avatar{width:36px;height:36px;display:grid;place-items:center;background:color-mix(in srgb,var(--sd-blue) 17%,transparent);color:var(--sd-accent);border-radius:50%;font-weight:700;flex-shrink:0}</style>

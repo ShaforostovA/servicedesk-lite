@@ -1,70 +1,13 @@
 <script setup lang="ts">
-definePageMeta({ middleware: ['auth'] })
-const store = useCategoryStore()
-const name = ref('')
-const toast = useToast()
-const confirmOpen = ref(false)
-const pending = ref<{ id: string; name: string } | null>(null)
-const lastChange = ref('Пока нет изменений')
-const ready = ref(false)
-onMounted(() => { ready.value = true })
-watch(() => store.activeCount, (value, oldValue) => console.log('[CategoryCard] Активные:', oldValue, '→', value))
-function addItem() {
-  if (store.create(name.value)) {
-    lastChange.value = `Создано: ${name.value.trim()}`
-    toast.add({ title: 'Категория добавлена', description: name.value.trim(), color: 'success' })
-    name.value = ''
-  }
-}
-function onChange(name: string, value: boolean) {
-  lastChange.value = `${name}: ${value ? 'Активна' : 'Отключена'}`
-  toast.add({ title: 'Состояние категории изменено', description: lastChange.value, color: 'success' })
-}
-function rename(id: string, name: string) {
-  if (!name.trim() || !store.items.some(item => item.id === id)) return
-  store.update(id, { name })
-  lastChange.value = `Новое название: ${name}`
-  toast.add({ title: 'Изменения сохранены', description: name, color: 'success' })
-}
-function requestRemove(id: string) {
-  const item = store.items.find(entry => entry.id === id)
-  if (!item) return
-  pending.value = { id: item.id, name: item.name }
-  confirmOpen.value = true
-}
-function confirmRemove() {
-  const item = pending.value
-  pending.value = null
-  if (!item || !store.items.some(entry => entry.id === item.id)) return
-  store.remove(item.id)
-  lastChange.value = `Удалено: ${item.name}`
-  toast.add({ title: 'Запись удалена', description: item.name, color: 'success' })
-}
+import { useTicketStatistics } from '../composables/useTicketStatistics'
+definePageMeta({middleware:['auth']})
+const {$auth}=useNuxtApp();const store=useCategoryStore(), tickets=useTicketStore(), toast=useToast();const {ready}=useTicketStatistics()
+const search=ref(''),filter=ref(''),modal=ref(false),confirmOpen=ref(false),editId=ref(''),pending=ref(''),error=ref('')
+const draft=reactive({name:'',description:'',targetDays:3,enabled:true})
+const rows=computed(()=>store.items.map(c=>({...c,total:tickets.items.filter(t=>t.categoryId===c.id).length,open:tickets.items.filter(t=>t.categoryId===c.id&&!['resolved','closed'].includes(t.status)).length})).filter(c=>`${c.name} ${c.description??''}`.toLowerCase().includes(search.value.trim().toLowerCase())&&(!filter.value||(filter.value==='active'?c.enabled:!c.enabled))))
+function edit(id=''){const c=store.items.find(x=>x.id===id);editId.value=id;Object.assign(draft,{name:c?.name??'',description:c?.description??'',targetDays:c?.targetDays??3,enabled:c?.enabled??true});error.value='';modal.value=true}
+async function save(){const r=await store.saveCategory(editId.value,{...draft});if(!r.ok){error.value=r.error;return}modal.value=false;toast.add({title:'Категория сохранена',color:'success'})}
+async function toggle(id:string){const c=store.items.find(x=>x.id===id);if(!c)return;const r=await store.update(id,{enabled:!c.enabled});toast.add({title:r.ok?'Состояние изменено':'Ошибка',description:r.ok?undefined:r.error,color:r.ok?'success':'error'})}
+async function remove(){const ok=await store.remove(pending.value);toast.add({title:ok?'Категория отключена':'Удаление невозможно',description:ok?undefined:'На категорию ссылаются заявки. Отключите её.',color:ok?'success':'error'});pending.value=''}
 </script>
-
-<template>
-  <section>
-    <div class="sd-page-heading">
-      <span class="sd-eyebrow">Категории</span>
-      <h1>Каталог обращений</h1>
-      <p>Создавайте, редактируйте и удаляйте записи. Изменения сохраняются в браузере.</p>
-    </div>
-    <template v-if="ready">
-      <UCard class="sd-card">
-        <form class="sd-actions" @submit.prevent="addItem">
-          <UInput v-model="name" placeholder="Название категории" aria-label="Название категории" :maxlength="100" class="min-w-0 flex-1" />
-          <UButton type="submit" color="info" :disabled="!name.trim()">Добавить</UButton>
-        </form>
-      </UCard>
-      <p class="sd-note">Активных: {{ store.activeCount }} из {{ store.items.length }} · {{ lastChange }}</p>
-      <div v-if="store.items.length" class="sd-grid">
-        <CategoryCard v-for="item in store.items" :key="item.id" :model-value="item.enabled" :name="item.name"
-          @update:model-value="store.update(item.id, { enabled: $event })" @changed="onChange(item.name, $event)"
-          @rename="rename(item.id, $event)" @remove="requestRemove(item.id)" />
-      </div>
-      <UCard v-else class="sd-card"><p>Записей пока нет.</p></UCard>
-    </template>
-    <p v-else class="sd-note">Загрузка данных…</p>
-    <ConfirmAction v-model:open="confirmOpen" title="Удалить категорию?" :description="`Запись «${pending?.name || ''}» будет удалена без возможности восстановления.`" confirm-label="Удалить" @confirm="confirmRemove" />
-  </section>
-</template>
+<template><section class="sd-stack"><div class="sd-heading-row"><div class="sd-page-heading"><span class="sd-eyebrow">Справочники</span><h1>Категории обращений</h1><p>Классификация обращений и рекомендуемые сроки исполнения.</p></div><UButton color="info" icon="i-lucide-plus" v-if="$auth.has('category.manage')" @click="edit()">Новая категория</UButton></div><template v-if="ready"><div class="sd-grid"><UCard class="sd-card"><div class="sd-metric-label">Всего категорий</div><div class="sd-metric-value">{{store.items.length}}</div></UCard><UCard class="sd-card"><div class="sd-metric-label">Активные</div><div class="sd-metric-value sd-metric-resolved">{{store.activeCount}}</div></UCard><UCard class="sd-card"><div class="sd-metric-label">Открытые без категории</div><div class="sd-metric-value sd-metric-progress">{{tickets.items.filter(t=>!['resolved','closed'].includes(t.status)&&!store.items.some(c=>c.id===t.categoryId)).length}}</div></UCard></div><UCard class="sd-card"><div class="sd-filter-grid"><label>Поиск<UInput v-model="search" icon="i-lucide-search" placeholder="Название или описание"/></label><label>Состояние<select v-model="filter" class="sd-select"><option value="">Все категории</option><option value="active">Активные</option><option value="disabled">Отключённые</option></select></label></div></UCard><UCard class="sd-card" :ui="{body:'p-0 sm:p-0'}"><div class="sd-section-heading p-4"><h2>Справочник</h2><span class="sd-muted">{{rows.length}} записей</span></div><div v-if="rows.length" class="sd-table-wrap"><table class="sd-table"><thead><tr><th>Название / описание</th><th>Состояние</th><th>Срок, дней</th><th>Открыто / всего</th><th>Действия</th></tr></thead><tbody><tr v-for="c in rows" :key="c.id"><td class="sd-title-cell"><strong>{{c.name}}</strong><div class="sd-muted">{{c.description||'Описание не задано'}}</div></td><td><UBadge :color="c.enabled?'success':'neutral'" variant="subtle">{{c.enabled?'Активна':'Отключена'}}</UBadge></td><td>{{c.targetDays??3}}</td><td><NuxtLink class="sd-link" :to="{path:'/tickets',query:{category:c.id}}">{{c.open}} / {{c.total}}</NuxtLink></td><td><div class="sd-actions"><UButton color="info" size="xs" variant="ghost" icon="i-lucide-pencil" aria-label="Редактировать" v-if="$auth.has('category.manage')" @click="edit(c.id)"/><UButton color="neutral" size="xs" variant="outline" v-if="$auth.has('category.manage')" @click="toggle(c.id)">{{c.enabled?'Отключить':'Включить'}}</UButton><UButton color="error" size="xs" variant="ghost" icon="i-lucide-trash-2" aria-label="Отключить" v-if="$auth.has('category.manage')" @click="pending=c.id;confirmOpen=true"/></div></td></tr></tbody></table></div><p v-else class="sd-empty">Нет категорий по выбранным условиям.</p></UCard><p class="sd-note">Срок категории — рекомендация в календарных днях. Он применяется по команде оператора, а не заменяет вручную заданный срок. Отключение сохраняет существующие связи.</p></template><p v-else class="sd-note">Загрузка…</p><UModal v-model:open="modal" :title="editId?'Изменить категорию':'Новая категория'" description="Настройте классификацию обращений."><template #body><form class="sd-stack" @submit.prevent="save"><label class="sd-field">Название *<input v-model="draft.name" class="sd-input" required maxlength="100"/></label><label class="sd-field">Описание<textarea v-model="draft.description" class="sd-textarea" maxlength="1000"/></label><label class="sd-field">Рекомендуемый срок (календарные дни)<input v-model.number="draft.targetDays" class="sd-input" type="number" min="1" max="365" required/></label><UCheckbox v-model="draft.enabled" label="Активная категория"/><p v-if="error" class="sd-error">{{error}}</p><div class="sd-actions"><UButton type="submit" color="info">Сохранить</UButton><UButton color="neutral" variant="ghost" @click="modal=false">Отмена</UButton></div></form></template></UModal><ConfirmAction v-model:open="confirmOpen" title="Отключить категорию?" description="Удаление допускается только при отсутствии связанных заявок." confirm-label="Отключить" @confirm="remove"/></section></template>

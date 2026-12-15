@@ -1,29 +1,10 @@
 import { defineStore } from 'pinia'
-
-export interface Category {
-  id: string
-  name: string
-  enabled: boolean
-}
-
-export const useCategoryStore = defineStore('categories', () => {
-  const items = ref<Category[]>(["Доступы", "Инциденты", "Оборудование", "Программное обеспечение", "Консультации"].map((name, index) => ({ id: 'category-' + (index + 1), name, enabled: true })))
-  const activeCount = computed(() => items.value.filter(item => item.enabled).length)
-  function create(name: string) {
-    const value = name.trim()
-    if (!value) return
-    const id = crypto.randomUUID()
-    items.value.push({ id, name: value, enabled: true })
-    return id
-  }
-  function update(id: string, changes: Partial<Omit<Category, 'id'>>) {
-    const item = items.value.find(x => x.id === id)
-    if (!item || (changes.name !== undefined && !changes.name.trim())) return
-    Object.assign(item, changes, changes.name === undefined ? {} : { name: changes.name.trim() })
-  }
-  function remove(id: string) {
-    const index = items.value.findIndex(x => x.id === id)
-    if (index >= 0) items.value.splice(index, 1)
-  }
-  return { items, activeCount, create, update, remove }
-}, { persist: { storage: piniaPluginPersistedstate.localStorage() } })
+export interface Category {id:string;name:string;enabled:boolean;description?:string;targetDays?:number}
+export const useCategoryStore=defineStore('categories',()=>{
+ const p=usePlatformStore(),items=computed(()=>p.categories),activeCount=computed(()=>items.value.filter(c=>c.enabled).length)
+ function saveCategory(id:string,fields:Omit<Category,'id'>){return p.mutate('categories/save',{...fields,id})}
+ function create(name:string){return saveCategory('',{name,enabled:true})}
+ function update(id:string,changes:Partial<Omit<Category,'id'>>){const c=items.value.find(x=>x.id===id);return c?saveCategory(id,{...c,...changes}):Promise.resolve({ok:false as const,error:'Категория не найдена.'})}
+ async function remove(id:string){return (await p.mutate('categories/disable',{id})).ok}
+ return {items,activeCount,create,saveCategory,update,remove}
+})
