@@ -1,0 +1,60 @@
+<script setup lang="ts">
+definePageMeta({ layout: false })
+const { $auth } = useNuxtApp()
+const user = $auth.user
+const username = ref('')
+const password = ref('')
+const error = ref('')
+function submit() {
+  error.value = ''
+  if (!$auth.login(username.value, password.value)) {
+    error.value = 'Неверный логин или пароль.'
+    return
+  }
+  password.value = ''
+  return navigateTo('/', { replace: true })
+}
+</script>
+
+<template>
+  <main class="login-page">
+    <div class="login-wrap">
+      <div class="login-brand"><span class="login-logo">SD</span><div><strong>ServiceDesk Lite</strong><p>Рабочее пространство</p></div></div>
+      <UCard class="login-card">
+        <div class="login-heading"><span>СЛУЖБА ТЕХНИЧЕСКОЙ ПОДДЕРЖКИ</span><h1>Вход в систему</h1><p>Учебная система управления заявками</p></div>
+        <div v-if="user" class="login-form">
+          <p>Вы уже вошли как {{ user.role }}.</p>
+          <UButton to="/" color="info" block>Перейти к рабочему столу</UButton>
+        </div>
+        <form v-else class="login-form" @submit.prevent="submit">
+          <UFormField label="Логин" required>
+            <UInput v-model="username" placeholder="operator" autocomplete="username" required class="w-full" />
+          </UFormField>
+          <UFormField label="Пароль" required>
+            <UInput v-model="password" type="password" placeholder="Введите пароль" autocomplete="current-password" required class="w-full" />
+          </UFormField>
+          <p v-if="error" class="login-error" role="alert">{{ error }}</p>
+          <UButton type="submit" color="info" block :disabled="!username.trim() || !password">Войти</UButton>
+        </form>
+        <div class="login-hint"><strong>Демонстрационный доступ</strong><p>Логин: <code>operator</code> · Пароль: <code>demo123</code></p><p>Авторизация учебная. Не вводите реальные пароли.</p></div>
+      </UCard>
+      <p class="login-footer">Промышленная разработка · Лабораторная № 5</p>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.login-page { min-height:100vh; display:grid; place-items:center; padding:24px; background:#0d1422; color:#e5edf8; color-scheme:dark; font-family:system-ui,sans-serif; }
+.login-wrap { width:min(100%,440px); }
+.login-brand { display:flex; align-items:center; gap:12px; margin-bottom:28px; }
+.login-logo { width:44px; height:44px; display:grid; place-items:center; border-radius:12px; background:#2563eb; color:#fff; font-weight:700; }
+.login-brand p,.login-heading p,.login-hint p,.login-footer { color:#9cacc1; font-size:13px; }
+.login-card { background:#151f30; color:#e5edf8; border:1px solid #2a384e; border-radius:12px; }
+.login-heading span { font-size:10px; letter-spacing:.12em; color:#7cb5ff; }
+.login-heading h1 { font-size:26px; font-weight:700; margin:8px 0; }
+.login-form { display:grid; gap:16px; margin:24px 0; }
+.login-error { color:#fca5a5; font-size:13px; }
+.login-hint { border-top:1px solid #2a384e; padding-top:16px; display:grid; gap:6px; font-size:13px; }
+.login-hint code { color:#7cb5ff; }
+.login-footer { text-align:center; margin-top:20px; }
+</style>
