@@ -1,6 +1,7 @@
 export const priorities = { low: 'Низкий', normal: 'Обычный', high: 'Высокий', critical: 'Критический' } as const
 export type Priority = keyof typeof priorities
-export const statusLabels = { new: 'Новая', 'in-progress': 'В работе', resolved: 'Решена' } as const
+export const statusLabels = { new: 'Новая', assigned: 'Назначена', 'in-progress': 'В работе', waiting: 'Ожидание', resolved: 'Решена', closed: 'Закрыта' } as const
+export function isFinished(status:string){return status==='resolved'||status==='closed'}
 export type TicketEvent = { at: string; message: string }
 export function addEvent(ticket: { history?: TicketEvent[] }, message: string, at = new Date().toISOString()) {
   ticket.history = [...(ticket.history ?? []), { at, message }].slice(-100)

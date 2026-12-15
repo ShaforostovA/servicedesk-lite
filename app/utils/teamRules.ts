@@ -18,7 +18,7 @@ export function validateEmployee(e:EmployeeProfile, others:readonly (EmployeePro
 }
 export function employeeMetrics(tickets:readonly Ticket[], id:string, today:string) {
   const assigned=tickets.filter(t=>t.employeeId===id)
-  const open=assigned.filter(t=>t.status!=='resolved')
+  const open=assigned.filter(t=>!['resolved','closed'].includes(t.status))
   return {total:assigned.length,open:open.length,newCount:open.filter(t=>t.status==='new').length,inProgress:open.filter(t=>t.status==='in-progress').length,resolved:assigned.length-open.length,overdue:open.filter(t=>isOverdue(t,today)).length,critical:open.filter(t=>t.priority==='critical').length}
 }
 export function validateCategory(name:string, description:string, targetDays:number, others:readonly {id:string;name:string}[], id=''):Result {

@@ -1,0 +1,38 @@
+name: ServiceDesk checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx nuxt typecheck
+      - run: npm run build
+      - name: PostgreSQL and HTTP integration (disposable runner)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          printf 'SD_DB_ADMIN_PASSWORD=%s\nSD_DB_MIGRATOR_PASSWORD=%s\nSD_DB_APP_PASSWORD=%s\nSD_DB_PORT=55432\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > database/.env.local
+          compose() { docker compose --env-file database/.env.local -f compose.db.yaml "$@"; }
+          trap 'compose down -v' EXIT
+          compose up -d --wait db
+          for action in bootstrap migrate check migrate; do compose exec -T db sh /opt/sd-db/manage.sh "$action"; done
+          bootstrap="$(node scripts/bootstrap-admin.mjs)"
+          export SD_TEST_ADMIN_PASSWORD="$(printf '%s\n' "$bootstrap" | sed -n 's/^Temporary password (shown once): //p')"
+          test -n "$SD_TEST_ADMIN_PASSWORD"
+          echo "::add-mask::$SD_TEST_ADMIN_PASSWORD"
+          export SD_TEST_CONFIRM=YES
+          NITRO_HOST=127.0.0.1 NITRO_PORT=3000 node .output/server/index.mjs > /tmp/servicedesk-server.log 2>&1 &
+          for i in $(seq 1 30); do if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/sd/auth/me || true)" = '401' ]; then break; fi; sleep 2; done
+          node scripts/test-http.mjs
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high

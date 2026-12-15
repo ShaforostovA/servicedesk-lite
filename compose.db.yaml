@@ -1,0 +1,25 @@
+name: servicedesk-lite-db
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: servicedesk
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SD_DB_ADMIN_PASSWORD:?Generate database/.env.local first}
+      SD_DB_MIGRATOR_PASSWORD: ${SD_DB_MIGRATOR_PASSWORD:?Generate database/.env.local first}
+      SD_DB_APP_PASSWORD: ${SD_DB_APP_PASSWORD:?Generate database/.env.local first}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    ports:
+      - "127.0.0.1:${SD_DB_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database:/opt/sd-db:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d servicedesk"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+volumes:
+  pgdata:

@@ -3,10 +3,10 @@ import { employeeCapacity } from '../utils/teamRules'
 import { sortUrgent, countByStatus } from '../utils/serviceDesk'
 export function useTicketStatistics() {
   const store=useTicketStore(); const employees=useEmployeeStore(); const categories=useCategoryStore()
-  const ready=ref(false); const today=ref(''); let timer:ReturnType<typeof setInterval>|undefined
-  onMounted(()=>{today.value=localDate();ready.value=true;timer=setInterval(()=>{today.value=localDate()},60_000)})
+  const platform=usePlatformStore();const mounted=ref(false);const ready=computed(()=>platform.ready&&mounted.value); const today=ref(''); let timer:ReturnType<typeof setInterval>|undefined
+  onMounted(()=>{today.value=localDate();mounted.value=true;timer=setInterval(()=>{today.value=localDate()},60_000)})
   onUnmounted(()=>{if(timer!==undefined)clearInterval(timer)})
-  const openTickets=computed(()=>store.items.filter(t=>t.status!=='resolved'))
+  const openTickets=computed(()=>store.items.filter(t=>!['resolved','closed'].includes(t.status)))
   const overdue=computed(()=>store.items.filter(t=>isOverdue(t,today.value)).length)
   const openCount=computed(()=>openTickets.value.length)
   const urgentTickets=computed(()=>sortUrgent(openTickets.value).slice(0,6))

@@ -3,5 +3,5 @@ export function localDate(date = new Date()): string {
 }
 
 export function isOverdue(ticket: { status: string; dueDate: string }, today: string): boolean {
-  return Boolean(today && ticket.status !== 'resolved' && ticket.dueDate && ticket.dueDate < today)
+  return Boolean(today && ticket.status !== 'resolved' && ticket.status !== 'closed' && ticket.dueDate && ticket.dueDate < today)
 }

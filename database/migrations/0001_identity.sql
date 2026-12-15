@@ -1,6 +1,5 @@
--- Design migration; apply ONLY in a new, dedicated database after integration review.
+-- Run through the migration runner only; it owns the transaction and journal.
 -- PostgreSQL 16+. No seeded credentials. The migration runner records execution.
-BEGIN;
 CREATE SCHEMA sd;
 CREATE TABLE sd.teams (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -158,4 +157,3 @@ CREATE INDEX audit_actor_idx ON sd.audit_events(actor_id,created_at DESC);
 -- Application DB role and least-privilege grants are a separate deployment step.
 -- The bootstrap service must create the protected role + first administrator atomically.
 -- Last-admin guard, account-team changes and role grants require server-side transactions.
-COMMIT;

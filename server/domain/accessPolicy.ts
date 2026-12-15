@@ -1,5 +1,7 @@
 /** Pure server policy. All actor/resource attributes MUST come from trusted DB state. */
 export const catalog = {
+  'knowledge.read': ['all'],
+  'knowledge.manage': ['all'],
   'dashboard.read': ['team', 'all'],
   'ticket.read': ['own', 'team', 'all'],
   'ticket.create': ['team', 'all'],

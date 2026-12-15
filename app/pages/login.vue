@@ -5,14 +5,20 @@ const user = $auth.user
 const username = ref('')
 const password = ref('')
 const error = ref('')
-function submit() {
+onMounted(()=>{$auth.refresh()})
+const busy=ref(false)
+async function submit() {
+  if(busy.value)return
+  busy.value=true
   error.value = ''
-  if (!$auth.login(username.value, password.value)) {
-    error.value = 'Неверный логин или пароль.'
+  if (!await $auth.login(username.value, password.value)) {
+    busy.value=false
+    error.value = $auth.error.value || 'Неверный логин или пароль.'
     return
   }
   password.value = ''
-  return navigateTo('/', { replace: true })
+  busy.value=false
+  return navigateTo($auth.user.value?.mustChange?'/profile':$auth.landing(), { replace: true })
 }
 </script>
 
@@ -21,22 +27,22 @@ function submit() {
     <div class="login-wrap">
       <div class="login-brand"><span class="login-logo">SD</span><div><strong>ServiceDesk Lite</strong><p>Рабочее пространство</p></div></div>
       <UCard class="login-card">
-        <div class="login-heading"><span>СЛУЖБА ТЕХНИЧЕСКОЙ ПОДДЕРЖКИ</span><h1>Вход в систему</h1><p>Учебная система управления заявками</p></div>
+        <div class="login-heading"><span>СЛУЖБА ТЕХНИЧЕСКОЙ ПОДДЕРЖКИ</span><h1>Вход в систему</h1><p>Система управления заявками</p></div>
         <div v-if="user" class="login-form">
           <p>Вы уже вошли как {{ user.role }}.</p>
-          <UButton to="/" color="info" block>Перейти к рабочему столу</UButton>
+          <UButton  :to="user.mustChange?'/profile':$auth.landing()" color="info" block>Перейти к рабочему столу</UButton>
         </div>
         <form v-else class="login-form" @submit.prevent="submit">
           <UFormField label="Логин" required>
-            <UInput v-model="username" placeholder="operator" autocomplete="username" required class="w-full" />
+            <UInput v-model="username" placeholder="Логин" autocomplete="username" required class="w-full" />
           </UFormField>
           <UFormField label="Пароль" required>
             <UInput v-model="password" type="password" placeholder="Введите пароль" autocomplete="current-password" required class="w-full" />
           </UFormField>
           <p v-if="error" class="login-error" role="alert">{{ error }}</p>
-          <UButton type="submit" color="info" block :disabled="!username.trim() || !password">Войти</UButton>
+          <UButton type="submit" color="info" block :loading="busy" :disabled="busy || !username.trim() || !password">Войти</UButton>
         </form>
-        <div class="login-hint"><strong>Демонстрационный доступ</strong><p>Логин: <code>operator</code> · Пароль: <code>demo123</code></p><p>Авторизация учебная. Не вводите реальные пароли.</p></div>
+        <div class="login-hint"><strong>Доступ предоставляется администратором</strong><p>Используйте выданную вам учётную запись.</p><p v-if="$auth.error.value" class="login-error">{{ $auth.error.value }}</p></div>
       </UCard>
       <p class="login-footer">ServiceDesk Lite · 1.0 RC</p>
     </div>

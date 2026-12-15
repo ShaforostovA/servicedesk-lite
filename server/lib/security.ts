@@ -1,0 +1,28 @@
+import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto'
+import type { H3Event } from 'h3'
+import { getCookie,setCookie,deleteCookie,getHeader } from 'h3'
+import { bad } from './db'
+import type { DB } from './db'
+import { can,catalog } from '../domain/accessPolicy'
+import type { Principal,Grant,Resource,TargetAccount,Action } from '../domain/accessPolicy'
+const derive=(password:string,salt:Buffer)=>new Promise<Buffer>((resolve,reject)=>scrypt(password,salt,64,{N:32768,r:8,p:3,maxmem:64*1024*1024},(err,key)=>err?reject(err):resolve(key)))
+const cookie='sd_session_v2';export const hash=(s:string)=>createHash('sha256').update(s).digest()
+export async function passwordHash(password:string){if(password.length<12||password.length>128)bad('Пароль: от 12 до 128 символов.');const salt=randomBytes(16);const key=await derive(password,salt);return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`}
+export async function passwordMatches(password:string,value:string){const [scheme,salt,key]=value.split('$');if(scheme!=='scrypt'||!salt||!key||!/^[a-f0-9]{32}$/.test(salt)||!/^[a-f0-9]{128}$/.test(key)||password.length>128)return false;const candidate=await derive(password,Buffer.from(salt,'hex'));return timingSafeEqual(candidate,Buffer.from(key,'hex'))}
+export const dummyHash='scrypt$'+'0'.repeat(32)+'$'+'0'.repeat(128)
+export async function principal(db:DB,id:string):Promise<(Principal&{username:string;name:string;mustChange:boolean;roles:string[]})|null>{
+ const a=(await db.query(`SELECT a.id,a.username,a.active,a.employee_id,a.must_change_password,e.name FROM sd.accounts a LEFT JOIN sd.employees e ON e.id=a.employee_id WHERE a.id=$1`,[id])).rows[0];if(!a||!a.active)return null
+ const roles=(await db.query('SELECT r.id,r.name,r.is_system_admin FROM sd.roles r JOIN sd.account_roles ar ON r.id=ar.role_id WHERE ar.account_id=$1 AND r.active',[id])).rows
+ const grants=(await db.query(`SELECT rp.action,rp.scope,rp.effect FROM sd.role_permissions rp JOIN sd.account_roles ar ON ar.role_id=rp.role_id JOIN sd.roles r ON r.id=ar.role_id WHERE ar.account_id=$1 AND r.active UNION ALL SELECT action,scope,effect FROM sd.account_permission_overrides WHERE account_id=$1`,[id])).rows as Grant[]
+ const teamIds=(await db.query('SELECT at.team_id FROM sd.account_teams at JOIN sd.teams t ON t.id=at.team_id WHERE at.account_id=$1 AND t.active',[id])).rows.map(r=>String(r.team_id))
+ const delegableRoleIds=(await db.query('SELECT role_id FROM sd.account_delegable_roles WHERE account_id=$1',[id])).rows.map(r=>String(r.role_id))
+ return {accountId:id,employeeId:a.employee_id??undefined,active:true,systemAdmin:roles.some(r=>r.is_system_admin),teamIds,grants,delegableRoleIds,username:a.username,name:a.name||a.username,mustChange:a.must_change_password,roles:roles.map(r=>r.name)}
+}
+export async function targetAccount(db:DB,id:string):Promise<TargetAccount>{const r=(await db.query(`SELECT a.active, EXISTS(SELECT 1 FROM sd.account_roles ar JOIN sd.roles r ON r.id=ar.role_id WHERE ar.account_id=a.id AND r.is_system_admin) AS admin FROM sd.accounts a WHERE a.id=$1`,[id])).rows[0];if(!r)return bad('Учётная запись не найдена.',404);return {id,active:r.active,systemAdmin:r.admin,teamIds:(await db.query('SELECT team_id FROM sd.account_teams WHERE account_id=$1',[id])).rows.map(x=>String(x.team_id))}}
+export async function session(db:DB,event:H3Event){const token=getCookie(event,cookie);if(!token||!/^[a-f0-9]{64}$/.test(token))return null;const r=(await db.query('SELECT account_id FROM sd.sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()',[hash(token)])).rows[0];return r?principal(db,r.account_id):null}
+export async function issueSession(db:DB,event:H3Event,id:string){const token=randomBytes(32).toString('hex');await db.query("INSERT INTO sd.sessions(account_id,token_hash,expires_at) VALUES($1,$2,now()+interval '8 hours')",[id,hash(token)]);setCookie(event,cookie,token,{httpOnly:true,sameSite:'strict',secure:process.env.SD_COOKIE_SECURE==='true',path:'/',maxAge:28800})}
+export async function revokeSession(db:DB,event:H3Event){const token=getCookie(event,cookie);if(token&&/^[a-f0-9]{64}$/.test(token))await db.query('UPDATE sd.sessions SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL',[hash(token)]);deleteCookie(event,cookie,{path:'/'})}
+export function guard(a:Principal,action:Action,r:Resource={}){if(!can(a,action,r))bad('Недостаточно полномочий.',403)}
+export function actionList(a:Principal):string[]{return Object.keys(catalog).filter(action=>can(a,action)||a.teamIds.some(teamId=>can(a,action,{teamId,employeeId:a.employeeId,assigneeEmployeeId:a.employeeId,requesterAccountId:a.accountId})))}
+export function sameOrigin(event:H3Event){if(getHeader(event,'x-sd-client')!=='1')bad('Требуется заголовок запроса приложения.',403);const site=getHeader(event,'sec-fetch-site');if(site&&site!=='same-origin'&&site!=='none')bad('Запрос с другого источника запрещён.',403);const origin=getHeader(event,'origin');const host=getHeader(event,'host');if(origin){let parsed:URL;try{parsed=new URL(origin)}catch{return bad('Некорректный Origin.',403)}if(process.env.SD_PUBLIC_ORIGIN?parsed.origin!==process.env.SD_PUBLIC_ORIGIN:parsed.host!==host)bad('Запрос с другого источника запрещён.',403)}}
+export async function audit(db:DB,actor:string|null,action:string,entity:string,id:string|null,detail:Record<string,unknown>={},outcome='success'){await db.query('INSERT INTO sd.audit_events(actor_id,action,entity_type,entity_id,detail,outcome) VALUES($1,$2,$3,$4,$5,$6)',[actor,action,entity,id,JSON.stringify(detail),outcome])}

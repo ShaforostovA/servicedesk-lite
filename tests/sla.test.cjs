@@ -1,0 +1,3 @@
+const {test}=require('node:test');const a=require('node:assert/strict');const {addWorkMinutes}=require(process.env.SD_SLA)
+for(const [start,n,end] of [['2026-12-11T17:30:00Z',60,'2026-12-14T09:30:00.000Z'],['2026-12-12T10:00:00Z',15,'2026-12-14T09:15:00.000Z'],['2026-12-14T07:00:00Z',60,'2026-12-14T10:00:00.000Z'],['2026-12-14T17:00:00Z',60,'2026-12-14T18:00:00.000Z'],['2026-12-14T18:00:00Z',15,'2026-12-15T09:15:00.000Z']])test(start,()=>a.equal(addWorkMinutes(new Date(start),n).toISOString(),end))
+test('invalid calendar',()=>a.throws(()=>addWorkMinutes(new Date(),60,{startHour:18,endHour:9,weekdays:[1]})))
