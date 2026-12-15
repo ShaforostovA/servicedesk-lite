@@ -1,0 +1,5 @@
+<script setup lang="ts">
+const props=defineProps<{rows:{id:string;name:string;available:boolean;count:number}[];unassigned:number}>()
+const max=computed(()=>Math.max(1,...props.rows.map(r=>r.count),props.unassigned))
+</script>
+<template><UCard class="sd-card"><div class="sd-section-heading mb-4"><h2>Нагрузка сотрудников</h2><UButton to="/employees" color="info" variant="ghost" size="xs">Команда</UButton></div><div class="sd-bars"><div v-for="r in rows" :key="r.id"><div class="sd-bar-label"><span>{{r.name}} <small v-if="!r.available" class="sd-muted">· недоступен</small></span><strong>{{r.count}}</strong></div><div class="sd-progress-track"><div class="sd-progress-fill" :style="{width:`${r.count/max*100}%`}"/></div></div><div><div class="sd-bar-label"><span>Без исполнителя</span><strong>{{unassigned}}</strong></div><div class="sd-progress-track"><div class="sd-progress-fill" :style="{width:`${unassigned/max*100}%`,background:'var(--sd-yellow)'}"/></div></div></div><p class="mt-3">Только открытые заявки</p></UCard></template>

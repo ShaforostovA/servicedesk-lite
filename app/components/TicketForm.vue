@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import type { Ticket, TicketFields } from '../utils/serviceDesk'
+import { priorities } from '../utils/ticketWorkflow'
+const props=defineProps<{ticket?:Ticket;error?:string;submitLabel?:string}>()
+const emit=defineEmits<{save:[fields:TicketFields]}>()
+const employees=useEmployeeStore();const categories=useCategoryStore()
+function values(t?:Ticket):TicketFields{return {title:t?.title??'',requester:t?.requester??'',description:t?.description??'',dueDate:t?.dueDate??'',priority:t?.priority??'normal',employeeId:t?.employeeId??'',categoryId:t?.categoryId??''}}
+const draft=reactive(values(props.ticket))
+watch(()=>props.ticket?.id,()=>Object.assign(draft,values(props.ticket)))
+const employeeOptions=computed(()=>employees.items.filter(e=>e.available||e.id===props.ticket?.employeeId))
+const categoryOptions=computed(()=>categories.items.filter(c=>c.enabled||c.id===props.ticket?.categoryId))
+function save(){emit('save',{...draft})}
+</script>
+<template><form class="sd-form-grid" @submit.prevent="save"><label class="sd-span-all">Тема обращения *<input v-model="draft.title" class="sd-input" required maxlength="150" placeholder="Например: не открывается корпоративный портал"/></label><label>Заявитель <span v-if="!ticket">*</span><input v-model="draft.requester" class="sd-input" :required="!ticket" maxlength="120" placeholder="Имя или подразделение"/></label><label>Срок исполнения<input v-model="draft.dueDate" type="date" class="sd-input"/></label><label>Категория<select v-model="draft.categoryId" class="sd-select"><option value="">Не назначена</option><option v-if="draft.categoryId&&!categoryOptions.some(c=>c.id===draft.categoryId)" :value="draft.categoryId">Запись отсутствует</option><option v-for="c in categoryOptions" :key="c.id" :value="c.id">{{c.name}}{{c.enabled?'':' (отключена)'}}</option></select></label><label>Приоритет<select v-model="draft.priority" class="sd-select"><option v-for="(name,key) in priorities" :key="key" :value="key">{{name}}</option></select></label><label class="sd-span-all">Исполнитель<select v-model="draft.employeeId" class="sd-select"><option value="">Не назначен</option><option v-if="draft.employeeId&&!employeeOptions.some(e=>e.id===draft.employeeId)" :value="draft.employeeId">Запись отсутствует</option><option v-for="e in employeeOptions" :key="e.id" :value="e.id">{{e.name}}{{e.available?'':' (недоступен)'}}</option></select></label><label class="sd-span-all">Описание проблемы <span v-if="!ticket">*</span><textarea v-model="draft.description" class="sd-textarea" :required="!ticket" maxlength="4000" rows="5" placeholder="Что произошло, при каких условиях, ожидаемое поведение"/></label><p v-if="error" class="sd-error sd-span-all" role="alert">{{error}}</p><div class="sd-actions sd-span-all"><UButton type="submit" color="info" icon="i-lucide-save">{{submitLabel||'Сохранить изменения'}}</UButton><slot/></div></form></template>
